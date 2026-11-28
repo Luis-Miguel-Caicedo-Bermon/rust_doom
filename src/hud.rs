@@ -1,6 +1,7 @@
 //! HUD limpio con FPS promediado cada 0.5s.
 
 use crate::player::Player;
+use crate::upgrades::UpgradeMenu;
 use crate::weapon::Weapon;
 use crate::waves::WaveSystem;
 use macroquad::prelude::*;
@@ -9,6 +10,7 @@ use macroquad::prelude::*;
 pub enum GameState {
     Playing,
     Paused,
+    UpgradeMenu,
     GameOver,
 }
 
@@ -51,15 +53,19 @@ impl Hud {
         weapon: &Weapon,
         waves: &WaveSystem,
         state: GameState,
+        upgrade_menu: Option<&UpgradeMenu>,
     ) {
         let sw = screen_width();
         let sh = screen_height();
 
         // Mira dinámica: expansión suave de pocos píxeles al disparar.
         let expand = 5.0 + weapon.spread_kick * 4.0 + weapon.recoil * 3.0;
-        let hit = weapon.hit_flash > 0.0;
-        let blink = hit && ((weapon.hit_flash * 30.0) as i32 % 2 == 0);
-        let cross = if blink {
+        let headshot = weapon.headshot_flash > 0.0;
+        let hit = weapon.hit_flash > 0.0 || headshot;
+        let blink = hit && ((weapon.hit_flash.max(weapon.headshot_flash) * 30.0) as i32 % 2 == 0);
+        let cross = if headshot {
+            Color::new(1.0, 0.85, 0.15, 1.0)
+        } else if blink {
             Color::new(1.0, 0.15, 0.2, 1.0)
         } else if hit {
             Color::new(1.0, 0.4, 0.35, 1.0)
@@ -69,20 +75,36 @@ impl Hud {
         let cx = sw * 0.5;
         let cy = sh * 0.5;
         let gap = expand;
-        let len = 8.0;
-        let t = 2.0;
+        let len = if headshot { 14.0 } else { 8.0 };
+        let t = if headshot { 3.0 } else { 2.0 };
         draw_rectangle(cx - gap - len, cy - t * 0.5, len, t, cross);
         draw_rectangle(cx + gap, cy - t * 0.5, len, t, cross);
         draw_rectangle(cx - t * 0.5, cy - gap - len, t, len, cross);
         draw_rectangle(cx - t * 0.5, cy + gap, t, len, cross);
-        if hit {
+        if headshot {
+            // Hitmarker dorado grande.
+            let s = expand + 10.0;
+            draw_line(cx - s, cy - s, cx - s * 0.35, cy - s * 0.35, 2.5, cross);
+            draw_line(cx + s, cy - s, cx + s * 0.35, cy - s * 0.35, 2.5, cross);
+            draw_line(cx - s, cy + s, cx - s * 0.35, cy + s * 0.35, 2.5, cross);
+            draw_line(cx + s, cy + s, cx + s * 0.35, cy + s * 0.35, 2.5, cross);
+            draw_circle_lines(cx, cy, expand + 8.0, 2.0, cross);
+            draw_text("CRIT", cx - 22.0, cy - expand - 18.0, 20.0, cross);
+        } else if hit {
             draw_circle_lines(cx, cy, expand + 3.0, 1.2, cross);
         }
 
         // Barras inferiores.
         let bar_y = sh - 52.0;
-        draw_bar(18.0, bar_y, 200.0, 14.0, player.health / player.max_health,
-            Color::new(0.9, 0.15, 0.25, 1.0), "HP");
+        draw_bar(
+            18.0,
+            bar_y,
+            200.0,
+            14.0,
+            player.health / player.max_health,
+            Color::new(0.9, 0.15, 0.25, 1.0),
+            "HP",
+        );
         draw_bar(
             18.0,
             bar_y + 22.0,
@@ -107,6 +129,14 @@ impl Hud {
             20.0,
             dash_col,
         );
+
+        // Arma equipada.
+        let wcol = match weapon.kind {
+            crate::weapon::WeaponKind::PulseShotgun => Color::new(0.4, 0.95, 1.0, 1.0),
+            crate::weapon::WeaponKind::Railgun => Color::new(1.0, 0.4, 0.95, 1.0),
+        };
+        draw_text(weapon.name(), 240.0, bar_y + 34.0, 18.0, wcol);
+        draw_text("[1/2]", 420.0, bar_y + 34.0, 16.0, Color::new(0.6, 0.65, 0.7, 0.8));
 
         // Oleada / combo / FPS
         draw_text(
@@ -143,15 +173,26 @@ impl Hud {
 
         if player.bullet_time {
             draw_rectangle(0.0, 0.0, sw, sh, Color::new(0.1, 0.35, 0.7, 0.08));
-            draw_text("BULLET TIME", sw * 0.5 - 70.0, 40.0, 26.0, Color::new(0.4, 0.9, 1.0, 0.9));
+            draw_text(
+                "BULLET TIME",
+                sw * 0.5 - 70.0,
+                40.0,
+                26.0,
+                Color::new(0.4, 0.9, 1.0, 0.9),
+            );
         }
 
         match state {
             GameState::Paused => overlay(
                 "PAUSED",
-                "ESC resume | WASD | Mouse | LMB shoot | RMB bullet-time | Space jump | Shift dash | Ctrl slam",
+                "ESC resume | WASD | Mouse | LMB shoot | RMB bullet-time | 1/2 weapons | Space jump | Shift dash | Ctrl slam",
             ),
             GameState::GameOver => overlay("YOU DIED", "ESC to restart"),
+            GameState::UpgradeMenu => {
+                if let Some(menu) = upgrade_menu {
+                    menu.draw();
+                }
+            }
             GameState::Playing => {}
         }
     }
@@ -162,7 +203,13 @@ fn draw_bar(x: f32, y: f32, w: f32, h: f32, ratio: f32, fill: Color, label: &str
     draw_rectangle(x, y, w, h, Color::new(0.08, 0.08, 0.12, 0.85));
     draw_rectangle(x, y, w * ratio, h, fill);
     draw_rectangle_lines(x, y, w, h, 1.0, Color::new(0.5, 0.55, 0.65, 0.6));
-    draw_text(label, x + 4.0, y + h - 2.0, 14.0, Color::new(0.9, 0.9, 0.95, 0.8));
+    draw_text(
+        label,
+        x + 4.0,
+        y + h - 2.0,
+        14.0,
+        Color::new(0.9, 0.9, 0.95, 0.8),
+    );
 }
 
 fn overlay(title: &str, subtitle: &str) {

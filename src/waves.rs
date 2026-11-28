@@ -11,6 +11,8 @@ pub struct WaveSystem {
     pub spawn_timer: f32,
     pub to_spawn: u32,
     pub alive_cap: u32,
+    /// True cuando la oleada terminó y espera elección de carta.
+    pub awaiting_upgrade: bool,
 }
 
 impl WaveSystem {
@@ -23,6 +25,7 @@ impl WaveSystem {
             spawn_timer: 0.0,
             to_spawn: 0,
             alive_cap: 8,
+            awaiting_upgrade: false,
         }
     }
 
@@ -35,6 +38,7 @@ impl WaveSystem {
         self.to_spawn = 4 + self.wave * 2;
         self.alive_cap = (6 + self.wave).min(16);
         self.spawn_timer = 0.4;
+        self.awaiting_upgrade = false;
     }
 
     pub fn on_kill(&mut self, airborne_kill: bool, bullet_time: bool) {
@@ -50,7 +54,15 @@ impl WaveSystem {
         self.style += points;
     }
 
+    pub fn on_headshot(&mut self) {
+        self.style += 75 + self.combo * 5;
+    }
+
     pub fn update(&mut self, enemies: &mut Vec<Enemy>, dt: f32) {
+        if self.awaiting_upgrade {
+            return;
+        }
+
         if self.combo_timer > 0.0 {
             self.combo_timer = (self.combo_timer - dt).max(0.0);
             if self.combo_timer <= 0.0 {
@@ -60,8 +72,10 @@ impl WaveSystem {
 
         let alive = enemies.iter().filter(|e| e.alive).count() as u32;
 
-        if self.to_spawn == 0 && alive == 0 {
-            self.start_next();
+        if self.to_spawn == 0 && alive == 0 && self.wave > 0 {
+            self.awaiting_upgrade = true;
+            enemies.retain(|e| e.alive);
+            return;
         }
 
         self.spawn_timer -= dt;

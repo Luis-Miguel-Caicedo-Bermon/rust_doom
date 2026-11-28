@@ -382,7 +382,10 @@ impl Arena {
     }
 
     pub fn draw(&self, time: f32) {
-        clear_background(Color::new(0.02, 0.02, 0.06, 1.0));
+        clear_background(Color::new(0.015, 0.01, 0.05, 1.0));
+
+        // Atmósfera synthwave: sol lejano + bandas de horizonte (solo visual).
+        Self::draw_synthwave_sky(time);
 
         draw_cube(
             vec3(0.0, -0.05, 0.0),
@@ -452,6 +455,98 @@ impl Arena {
                 None,
                 Color::new(0.4, 1.0, 0.7, 0.55 * glow),
             );
+        }
+    }
+
+    /// Sol / horizonte / pilares decorativos fuera de la arena + motas flotantes.
+    /// No añade colisión: solo profundidad visual.
+    fn draw_synthwave_sky(time: f32) {
+        let sun = vec3(0.0, 14.0, -70.0);
+        let pulse = 0.85 + 0.15 * (time * 0.8).sin();
+
+        // Disco solar.
+        draw_sphere(sun, 7.5, None, Color::new(1.0, 0.25, 0.55, 0.95 * pulse));
+        draw_sphere(sun, 9.5, None, Color::new(1.0, 0.45, 0.2, 0.28));
+        draw_sphere_wires(sun, 8.2, None, Color::new(1.0, 0.7, 0.35, 0.35));
+
+        // Bandas horizontales tipo synthwave sobre el sol.
+        for i in 0..7 {
+            let y = sun.y - 2.0 - i as f32 * 1.35;
+            let w = 14.0 - i as f32 * 0.6;
+            draw_cube(
+                vec3(sun.x, y, sun.z + 0.5),
+                vec3(w, 0.35, 0.2),
+                None,
+                Color::new(0.02, 0.01, 0.05, 0.85),
+            );
+        }
+
+        // Horizonte neón lejano.
+        draw_cube(
+            vec3(0.0, 0.5, -55.0),
+            vec3(90.0, 0.15, 0.4),
+            None,
+            Color::new(1.0, 0.2, 0.75, 0.55),
+        );
+        draw_cube(
+            vec3(0.0, 1.2, -54.0),
+            vec3(70.0, 0.08, 0.3),
+            None,
+            Color::new(0.3, 0.9, 1.0, 0.35),
+        );
+
+        // Pilares luminosos decorativos fuera del perímetro jugable.
+        let decor = [
+            vec3(-32.0, 0.0, -28.0),
+            vec3(32.0, 0.0, -26.0),
+            vec3(-30.0, 0.0, 30.0),
+            vec3(34.0, 0.0, 28.0),
+            vec3(0.0, 0.0, -38.0),
+            vec3(-38.0, 0.0, 0.0),
+            vec3(38.0, 0.0, 4.0),
+            vec3(18.0, 0.0, -36.0),
+            vec3(-20.0, 0.0, -36.0),
+        ];
+        for (i, p) in decor.iter().enumerate() {
+            let h = 10.0 + ((i * 3) % 7) as f32 * 1.4;
+            let glow = 0.45 + 0.35 * ((time * 1.6 + i as f32 * 0.7).sin());
+            let magenta = i % 2 == 0;
+            let col = if magenta {
+                Color::new(0.85 * glow, 0.15, 0.7 + 0.2 * glow, 0.85)
+            } else {
+                Color::new(0.15, 0.7 * glow, 0.95 * glow, 0.85)
+            };
+            draw_cube(vec3(p.x, h * 0.5, p.z), vec3(1.0, h, 1.0), None, col);
+            draw_cube_wires(
+                vec3(p.x, h * 0.5, p.z),
+                vec3(1.15, h + 0.2, 1.15),
+                Color::new(col.r, col.g, col.b, 0.55),
+            );
+            draw_sphere(
+                vec3(p.x, h + 0.4, p.z),
+                0.45,
+                None,
+                Color::new(col.r, col.g, col.b, 0.7),
+            );
+        }
+
+        // Partículas ambientales flotando en el cielo oscuro.
+        for i in 0..48 {
+            let seed = i as f32 * 1.918;
+            let drift = time * (0.15 + (i % 5) as f32 * 0.03);
+            let x = ((seed * 1.3 + drift).sin() * 28.0) + (seed * 0.7).cos() * 8.0;
+            let z = ((seed * 0.9 + drift * 0.8).cos() * 28.0) + (seed).sin() * 6.0;
+            let y = 3.0
+                + ((seed + time * 0.4).sin() * 0.5 + 0.5) * 12.0
+                + (i % 4) as f32 * 1.5;
+            let twinkle = 0.25 + 0.55 * ((time * 2.2 + seed).sin() * 0.5 + 0.5);
+            let pink = i % 3 != 0;
+            let c = if pink {
+                Color::new(1.0, 0.45, 0.85, twinkle * 0.55)
+            } else {
+                Color::new(0.4, 0.9, 1.0, twinkle * 0.5)
+            };
+            draw_cube(vec3(x, y, z), vec3(0.08, 0.08, 0.08), None, c);
         }
     }
 }

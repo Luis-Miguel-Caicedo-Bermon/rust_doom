@@ -41,6 +41,12 @@ pub struct Player {
     pub bullet_time: bool,
     pub moving_fast: bool,
     pub bob_phase: f32,
+    /// Multiplicadores de mejoras roguelite.
+    pub energy_recharge_mult: f32,
+    pub dash_recharge_mult: f32,
+    pub explosive_dash: bool,
+    /// Se incrementa en cada dash; enemigos guardan la gen. que ya les pegó.
+    pub dash_gen: u32,
 }
 
 impl Player {
@@ -62,6 +68,10 @@ impl Player {
             bullet_time: false,
             moving_fast: false,
             bob_phase: 0.0,
+            energy_recharge_mult: 1.0,
+            dash_recharge_mult: 1.0,
+            explosive_dash: false,
+            dash_gen: 0,
         }
     }
 
@@ -165,7 +175,8 @@ impl Player {
         }
 
         if self.dash_cooldown > 0.0 {
-            self.dash_cooldown = (self.dash_cooldown - world_dt).max(0.0);
+            self.dash_cooldown =
+                (self.dash_cooldown - world_dt * self.dash_recharge_mult).max(0.0);
         }
         if self.dash_timer > 0.0 {
             self.dash_timer = (self.dash_timer - world_dt).max(0.0);
@@ -207,6 +218,7 @@ impl Player {
             self.vel.y = self.vel.y.max(2.0);
             self.dash_timer = DASH_DURATION;
             self.dash_cooldown = DASH_COOLDOWN;
+            self.dash_gen = self.dash_gen.wrapping_add(1);
             self.slamming = false;
         }
 
@@ -300,7 +312,9 @@ impl Player {
             } else {
                 BT_RECHARGE_IDLE
             };
-            self.energy = (self.energy + rate * player_dt).min(ENERGY_MAX);
+            self.energy = (self.energy
+                + rate * self.energy_recharge_mult * player_dt)
+                .min(ENERGY_MAX);
         }
     }
 
