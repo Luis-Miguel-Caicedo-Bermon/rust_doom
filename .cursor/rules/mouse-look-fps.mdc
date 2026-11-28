@@ -1,0 +1,36 @@
+---
+description: Mira y strafe FPS bloqueados — no invertir yaw/pitch/A/D
+globs: src/player.rs
+alwaysApply: true
+---
+
+# Controles FPS (mira + WASD) — NO INVERTIR
+
+En macroquad `Camera3D` + `look_at_rh`, al mirar +Z el **+X del mundo queda a la IZQUIERDA de la pantalla**. Por eso la base horizontal canónica es:
+
+```rust
+look_dir / forward_xz = (-sin(yaw), 0, cos(yaw))  // (× cos(pitch) en Y del look)
+right_xz = cross(forward, world_up) = (-forward.z, 0, forward.x)
+```
+
+## Mouse (canónico)
+
+```rust
+let raw = mouse_delta_position(); // = last - current
+let look_dx = -raw.x; // + = mouse derecha
+let look_dy = -raw.y; // + = mouse abajo
+self.yaw += look_dx * MOUSE_SENS;   // derecha → girar derecha
+self.pitch -= look_dy * MOUSE_SENS; // arriba → mirar arriba
+self.pitch = self.pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+```
+
+## Movimiento
+
+- `W/S` → `± forward_xz`
+- `D/A` → `± right_xz` (D = derecha en pantalla, A = izquierda)
+
+## Prohibido
+
+- No invertir solo el signo del mouse “por si acaso”.
+- No intercambiar A/D sin cambiar `right_xz` / `look_dir` a la vez.
+- Si algo se siente invertido, revisar la **base** (`-sin(yaw)` + `cross(forward, up)`), no parches sueltos de signos.
