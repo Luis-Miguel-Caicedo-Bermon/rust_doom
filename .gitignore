@@ -5,3 +5,4 @@ Thumbs.db
 *.pdb
 .env
 .env.*
+highscore.txt

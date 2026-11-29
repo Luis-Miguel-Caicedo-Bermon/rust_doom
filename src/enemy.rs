@@ -173,7 +173,7 @@ impl Enemy {
         self.vel.z *= 0.92;
 
         if dist < 1.3 && self.attack_cd <= 0.0 {
-            player.take_damage(10.0);
+            player.take_damage(10.0, Some(self.pos));
             self.attack_cd = 0.9;
         }
     }
@@ -442,7 +442,7 @@ pub fn update_orbs(
             orb.vel = steered.normalize_or_zero() * speed;
         }
         if (orb.pos - player.eye_pos()).length() < 0.7 {
-            player.take_damage(orb.damage);
+            player.take_damage(orb.damage, Some(orb.pos));
             orb.life = 0.0;
         }
         if orb.pos.y < 0.0 || orb.pos.x.abs() > 22.0 || orb.pos.z.abs() > 22.0 {

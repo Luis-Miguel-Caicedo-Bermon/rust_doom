@@ -365,6 +365,24 @@ impl Arena {
         (pos, vel, grounded)
     }
 
+    /// Anclas de gancho: tops de pilares + centros de plataformas (solo gameplay).
+    pub fn grapple_anchors(&self) -> Vec<Vec3> {
+        let mut out = Vec::new();
+        for p in &self.platforms {
+            let c = p.center();
+            out.push(vec3(c.x, p.top_y() + 0.15, c.z));
+        }
+        for solid in &self.solids {
+            let size = solid.size();
+            let is_pillar = size.x < 2.0 && size.z < 2.0 && size.y < 8.0 && size.y > 2.0;
+            if is_pillar {
+                let c = solid.center();
+                out.push(vec3(c.x, solid.top_y() + 0.2, c.z));
+            }
+        }
+        out
+    }
+
     pub fn jump_pad_at(&self, pos: Vec3, radius: f32) -> Option<Vec3> {
         for pad in &self.jump_pads {
             let b = pad.bounds;
@@ -548,5 +566,35 @@ impl Arena {
             };
             draw_cube(vec3(x, y, z), vec3(0.08, 0.08, 0.08), None, c);
         }
+    }
+}
+
+#[cfg(test)]
+mod arena_clamp_tests {
+    use super::*;
+
+    #[test]
+    fn resolve_y_never_below_floor() {
+        let arena = Arena::neon_vertical();
+        let (p, vy, grounded) =
+            arena.resolve_y(vec3(0.0, 0.5, 4.0), -10.0, -5.0, 0.35, 1.7);
+        assert!(p.y >= arena.floor_y - 1e-4);
+        assert!(grounded);
+        assert!(vy >= 0.0);
+    }
+
+    #[test]
+    fn move_character_clamps_xz() {
+        let arena = Arena::neon_vertical();
+        let (p, _, _) = arena.move_character(
+            vec3(0.0, 0.0, 4.0),
+            vec3(200.0, 0.0, 0.0),
+            0.05,
+            0.35,
+            1.7,
+        );
+        assert!(p.x <= arena.play_max_x + 1e-3);
+        assert!(p.x >= arena.play_min_x - 1e-3);
+        assert!(p.y >= arena.floor_y - 1e-4);
     }
 }

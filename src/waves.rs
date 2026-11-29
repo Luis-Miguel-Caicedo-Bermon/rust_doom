@@ -1,5 +1,6 @@
 //! Oleadas infinitas y contador de combo/estilo.
 
+use crate::boss::NeonColossus;
 use crate::enemy::Enemy;
 use macroquad::prelude::*;
 
@@ -13,6 +14,7 @@ pub struct WaveSystem {
     pub alive_cap: u32,
     /// True cuando la oleada terminó y espera elección de carta.
     pub awaiting_upgrade: bool,
+    pub is_boss_wave: bool,
 }
 
 impl WaveSystem {
@@ -26,6 +28,7 @@ impl WaveSystem {
             to_spawn: 0,
             alive_cap: 8,
             awaiting_upgrade: false,
+            is_boss_wave: false,
         }
     }
 
@@ -33,12 +36,23 @@ impl WaveSystem {
         *self = Self::new();
     }
 
-    pub fn start_next(&mut self) {
+    pub fn start_next(&mut self) -> Option<NeonColossus> {
         self.wave += 1;
-        self.to_spawn = 4 + self.wave * 2;
-        self.alive_cap = (6 + self.wave).min(16);
+        self.is_boss_wave = self.wave.is_multiple_of(3);
+        if self.is_boss_wave {
+            self.to_spawn = 2 + self.wave / 3;
+            self.alive_cap = 6;
+        } else {
+            self.to_spawn = 4 + self.wave * 2;
+            self.alive_cap = (6 + self.wave).min(16);
+        }
         self.spawn_timer = 0.4;
         self.awaiting_upgrade = false;
+        if self.is_boss_wave {
+            Some(NeonColossus::spawn(self.wave))
+        } else {
+            None
+        }
     }
 
     pub fn on_kill(&mut self, airborne_kill: bool, bullet_time: bool) {
@@ -58,7 +72,18 @@ impl WaveSystem {
         self.style += 75 + self.combo * 5;
     }
 
-    pub fn update(&mut self, enemies: &mut Vec<Enemy>, dt: f32) {
+    pub fn on_boss_kill(&mut self) {
+        self.combo += 3;
+        self.combo_timer = 4.0;
+        self.style += 1500 + self.wave * 200;
+    }
+
+    pub fn update(
+        &mut self,
+        enemies: &mut Vec<Enemy>,
+        boss_alive: bool,
+        dt: f32,
+    ) {
         if self.awaiting_upgrade {
             return;
         }
@@ -71,8 +96,9 @@ impl WaveSystem {
         }
 
         let alive = enemies.iter().filter(|e| e.alive).count() as u32;
+        let boss_blocking = self.is_boss_wave && boss_alive;
 
-        if self.to_spawn == 0 && alive == 0 && self.wave > 0 {
+        if self.to_spawn == 0 && alive == 0 && self.wave > 0 && !boss_blocking {
             self.awaiting_upgrade = true;
             enemies.retain(|e| e.alive);
             return;
@@ -100,7 +126,6 @@ fn spawn_for_wave(wave: u32) -> Enemy {
     let x = angle.cos() * radius;
     let z = angle.sin() * radius;
 
-    // Más drones en oleadas altas.
     let drone_chance = (0.25 + wave as f32 * 0.05).min(0.55);
     if macroquad::rand::gen_range(0.0, 1.0) < drone_chance {
         let h = macroquad::rand::gen_range(3.5, 9.0);

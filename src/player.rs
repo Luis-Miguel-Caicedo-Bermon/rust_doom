@@ -47,6 +47,13 @@ pub struct Player {
     pub explosive_dash: bool,
     /// Se incrementa en cada dash; enemigos guardan la gen. que ya les pegó.
     pub dash_gen: u32,
+    /// True solo el frame en que se inicia un dash.
+    pub dash_started: bool,
+    /// Origen del último golpe (para indicador direccional).
+    pub last_hit_from: Option<Vec3>,
+    /// Flanco de activación de bullet-time (para audio).
+    pub bullet_time_started: bool,
+    prev_bullet_time: bool,
 }
 
 impl Player {
@@ -72,6 +79,10 @@ impl Player {
             dash_recharge_mult: 1.0,
             explosive_dash: false,
             dash_gen: 0,
+            dash_started: false,
+            last_hit_from: None,
+            bullet_time_started: false,
+            prev_bullet_time: false,
         }
     }
 
@@ -116,15 +127,30 @@ impl Player {
         }
     }
 
-    pub fn camera(&self) -> Camera3D {
-        let eye = self.eye_pos();
+    /// Shake solo desplaza position/target; no toca yaw/pitch.
+    pub fn camera_with_shake(&self, shake: Vec3) -> Camera3D {
+        let eye = self.eye_pos() + shake;
         let target = eye + self.look_dir();
-        // Camera3D estable: fovy fijo en radianes, up siempre +Y, sin dolly/zoom.
         Camera3D {
             position: eye,
             target,
             up: vec3(0.0, 1.0, 0.0),
             fovy: CAMERA_FOVY,
+            ..Default::default()
+        }
+    }
+
+    /// Cámara orbital del menú principal (no usa mira del jugador).
+    pub fn menu_orbit_camera(time: f32) -> Camera3D {
+        let radius = 26.0;
+        let angle = time * 0.22;
+        let height = 10.0 + (time * 0.4).sin() * 1.5;
+        let position = vec3(angle.cos() * radius, height, angle.sin() * radius);
+        Camera3D {
+            position,
+            target: vec3(0.0, 3.0, 0.0),
+            up: vec3(0.0, 1.0, 0.0),
+            fovy: 55.0_f32.to_radians(),
             ..Default::default()
         }
     }
@@ -137,6 +163,9 @@ impl Player {
     /// `player_dt` para mira/input; `world_dt` (ya clampeado) para física.
     pub fn update(&mut self, arena: &Arena, player_dt: f32, world_dt: f32) {
         self.slam_impact = None;
+        self.dash_started = false;
+        self.last_hit_from = None;
+        self.bullet_time_started = false;
 
         // =====================================================================
         // MIRA FPS ESTÁNDAR — BLOQUEADO / NO INVERTIR SIGNOS
@@ -173,6 +202,10 @@ impl Player {
                 self.bullet_time = false;
             }
         }
+        if self.bullet_time && !self.prev_bullet_time {
+            self.bullet_time_started = true;
+        }
+        self.prev_bullet_time = self.bullet_time;
 
         if self.dash_cooldown > 0.0 {
             self.dash_cooldown =
@@ -219,6 +252,7 @@ impl Player {
             self.dash_timer = DASH_DURATION;
             self.dash_cooldown = DASH_COOLDOWN;
             self.dash_gen = self.dash_gen.wrapping_add(1);
+            self.dash_started = true;
             self.slamming = false;
         }
 
@@ -322,8 +356,11 @@ impl Player {
         self.energy = (self.energy + amount).min(ENERGY_MAX);
     }
 
-    pub fn take_damage(&mut self, amount: f32) {
+    pub fn take_damage(&mut self, amount: f32, from: Option<Vec3>) {
         self.health = (self.health - amount).max(0.0);
+        if let Some(p) = from {
+            self.last_hit_from = Some(p);
+        }
     }
 
     pub fn is_alive(&self) -> bool {
