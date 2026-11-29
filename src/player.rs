@@ -1,6 +1,7 @@
 //! Jugador 3D cinético: yaw/pitch, salto doble, dash, ground slam y bullet-time.
 
 use crate::arena::Arena;
+use crate::input::PlayerInput;
 use macroquad::prelude::*;
 
 pub const PLAYER_RADIUS: f32 = 0.35;
@@ -15,7 +16,6 @@ const DASH_SPEED: f32 = 22.0;
 const DASH_DURATION: f32 = 0.13;
 const DASH_COOLDOWN: f32 = 0.95;
 const SLAM_SPEED: f32 = -32.0;
-const MOUSE_SENS: f32 = 2.6;
 const PITCH_LIMIT: f32 = 85.0_f32.to_radians();
 const CAMERA_FOVY: f32 = 75.0_f32.to_radians();
 const FIRE_PITCH_KICK: f32 = 1.2_f32.to_radians();
@@ -160,8 +160,20 @@ impl Player {
         self.pitch = (self.pitch + FIRE_PITCH_KICK).clamp(-PITCH_LIMIT, PITCH_LIMIT);
     }
 
+    /// Aplica orientación absoluta (usado por el servidor autoritativo en red para evitar
+    /// desfase permanente de mira si se pierde un paquete UDP).
+    #[allow(dead_code)]
+    pub fn set_orientation(&mut self, yaw: f32, pitch: f32) {
+        if yaw.is_finite() {
+            self.yaw = yaw;
+        }
+        if pitch.is_finite() {
+            self.pitch = pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
+        }
+    }
+
     /// `player_dt` para mira/input; `world_dt` (ya clampeado) para física.
-    pub fn update(&mut self, arena: &Arena, player_dt: f32, world_dt: f32) {
+    pub fn update(&mut self, input: &PlayerInput, arena: &Arena, player_dt: f32, world_dt: f32) {
         self.slam_impact = None;
         self.dash_started = false;
         self.last_hit_from = None;
@@ -170,31 +182,21 @@ impl Player {
         // =====================================================================
         // MIRA FPS ESTÁNDAR — BLOQUEADO / NO INVERTIR SIGNOS
         // ---------------------------------------------------------------------
-        // macroquad mouse_delta_position = (last - current). Convertir a estándar:
-        //   look_dx > 0 = mouse derecha | look_dy > 0 = mouse abajo
-        // look_dir = (-sin(yaw)*cp, sin(pitch), cos(yaw)*cp)  [ver look_dir()]
-        //   yaw   += look_dx → derecha gira derecha
-        //   pitch -= look_dy → arriba mira arriba
+        // Los signos ya vienen normalizados desde `input.rs`:
+        //   turn_delta > 0  → girar a la DERECHA (yaw += turn_delta)
+        //   pitch_delta > 0 → mirar hacia ARRIBA (pitch += pitch_delta)
         // A/D usan right_xz = cross(forward, up). NO invertir A/D ni yaw “a ojo”.
         // =====================================================================
-        let raw = mouse_delta_position();
-        if raw.x.is_finite() && raw.y.is_finite() {
-            let look_dx = -raw.x; // + = mouse derecha
-            let look_dy = -raw.y; // + = mouse abajo
-            self.yaw += look_dx * MOUSE_SENS;
-            self.pitch -= look_dy * MOUSE_SENS;
+        if input.turn_delta.is_finite() {
+            self.yaw += input.turn_delta;
+        }
+        if input.pitch_delta.is_finite() {
+            self.pitch += input.pitch_delta;
         }
         self.pitch = self.pitch.clamp(-PITCH_LIMIT, PITCH_LIMIT);
 
-        if is_key_down(KeyCode::Left) {
-            self.yaw -= 2.2 * player_dt;
-        }
-        if is_key_down(KeyCode::Right) {
-            self.yaw += 2.2 * player_dt;
-        }
-
         // Bullet-time (clic derecho).
-        let want_bt = is_mouse_button_down(MouseButton::Right) && self.energy > 1.0;
+        let want_bt = input.bullet_time && self.energy > 1.0;
         self.bullet_time = want_bt;
         if self.bullet_time {
             self.energy = (self.energy - BT_DRAIN * player_dt).max(0.0);
@@ -217,30 +219,16 @@ impl Player {
 
         let forward = self.forward_xz();
         let right = self.right_xz();
-        let mut wish = Vec3::ZERO;
-        if is_key_down(KeyCode::W) {
-            wish += forward;
-        }
-        if is_key_down(KeyCode::S) {
-            wish -= forward;
-        }
-        if is_key_down(KeyCode::D) {
-            wish += right;
-        }
-        if is_key_down(KeyCode::A) {
-            wish -= right;
-        }
+        let mut wish = forward * input.move_forward + right * input.move_strafe;
         let wish_len_sq = wish.length_squared();
-        if wish_len_sq > 1e-6 {
+        if wish_len_sq > 1.0 {
             wish *= wish_len_sq.sqrt().recip();
-        } else {
+        } else if wish_len_sq <= 1e-6 {
             wish = Vec3::ZERO;
         }
 
         // Dash
-        if (is_key_pressed(KeyCode::LeftShift) || is_key_pressed(KeyCode::RightShift))
-            && self.dash_cooldown <= 0.0
-        {
+        if input.dash && self.dash_cooldown <= 0.0 {
             let dir = if wish.length_squared() > 0.0 {
                 wish
             } else {
@@ -257,7 +245,7 @@ impl Player {
         }
 
         // Salto / doble salto
-        if is_key_pressed(KeyCode::Space) && self.jumps_left > 0 {
+        if input.jump && self.jumps_left > 0 {
             self.vel.y = JUMP_VEL;
             self.jumps_left -= 1;
             self.grounded = false;
@@ -265,11 +253,7 @@ impl Player {
         }
 
         // Ground slam
-        if !self.grounded
-            && (is_key_pressed(KeyCode::LeftControl)
-                || is_key_pressed(KeyCode::RightControl)
-                || is_key_pressed(KeyCode::C))
-        {
+        if !self.grounded && input.slam {
             self.slamming = true;
             self.vel.y = SLAM_SPEED;
             self.vel.x *= 0.35;

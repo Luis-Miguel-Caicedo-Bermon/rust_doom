@@ -5,3 +5,25 @@ edition = "2024"
 
 [dependencies]
 macroquad = { version = "0.4", features = ["audio"] }
+serde = { version = "1", features = ["derive"] }
+bincode = "1"
+
+[package.metadata.android]
+package = "com.rustdoom.neonvertical"
+apk_name = "rust_doom"
+label = "Rust Doom LAN"
+fullscreen = true
+orientation = "landscape"
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_WIFI_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"

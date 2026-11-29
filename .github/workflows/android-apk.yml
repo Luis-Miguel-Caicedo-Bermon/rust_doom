@@ -1,0 +1,34 @@
+name: Build Android APK (Macroquad)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Compilar APK con cargo-quad-apk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Compilar APK dentro de notfl3/cargo-apk
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/root/src" \
+            -w /root/src \
+            notfl3/cargo-apk \
+            bash -c "rustup update stable && rustup target add aarch64-linux-android armv7-linux-androideabi && cargo quad-apk build --release"
+
+      - name: Verificar APK generado
+        run: |
+          find target -name "*.apk" -ls
+
+      - name: Subir APK como artefacto descargable
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-doom-android-apk
+          path: target/android-artifacts/**/*.apk
+          if-no-files-found: error

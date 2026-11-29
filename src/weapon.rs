@@ -85,7 +85,7 @@ impl Weapon {
         }
     }
 
-    pub fn update(&mut self, dt: f32, player: &Player) {
+    pub fn update(&mut self, dt: f32, player: &Player, weapon_slot: u8) {
         self.recoil = (self.recoil - dt * 8.0).max(0.0);
         self.muzzle = (self.muzzle - dt * 12.0).max(0.0);
         self.cooldown = (self.cooldown - dt).max(0.0);
@@ -97,17 +97,10 @@ impl Weapon {
         }
         self.tracers.retain(|t| t.life > 0.0);
 
-        if is_key_pressed(KeyCode::Key1) {
-            self.kind = WeaponKind::PulseShotgun;
-        }
-        if is_key_pressed(KeyCode::Key2) {
-            self.kind = WeaponKind::Railgun;
-        }
-        let (_wx, wy) = mouse_wheel();
-        if wy > 0.0 {
-            self.kind = WeaponKind::PulseShotgun;
-        } else if wy < 0.0 {
-            self.kind = WeaponKind::Railgun;
+        match weapon_slot {
+            1 => self.kind = WeaponKind::PulseShotgun,
+            2 => self.kind = WeaponKind::Railgun,
+            _ => {}
         }
 
         if !self.yaw_init {
@@ -314,6 +307,47 @@ impl Weapon {
                 draw_line_3d(t.start - offset, t.end - offset, halo);
             }
             draw_sphere(t.end, 0.08 * a * t.thickness, None, c);
+        }
+    }
+
+    /// Añade un trazador visual generado por un `ServerMessage::ShotEvent` autoritativo.
+    pub fn add_net_tracer(&mut self, start: Vec3, end: Vec3, weapon: u8, local_shooter: bool) {
+        if weapon == 2 {
+            self.tracers.push(Tracer {
+                start,
+                end,
+                life: 0.55,
+                max_life: 0.55,
+                color: Color::new(1.0, 0.35, 0.95, 1.0),
+                thickness: 2.5,
+            });
+            self.tracers.push(Tracer {
+                start,
+                end,
+                life: 0.32,
+                max_life: 0.32,
+                color: Color::new(0.85, 0.95, 1.0, 1.0),
+                thickness: 1.0,
+            });
+            if local_shooter {
+                self.recoil = 1.1;
+                self.muzzle = 1.0;
+                self.spread_kick = (self.spread_kick + 0.15).min(0.6);
+            }
+        } else {
+            self.tracers.push(Tracer {
+                start,
+                end,
+                life: 0.14,
+                max_life: 0.14,
+                color: Color::new(0.4, 0.95, 1.0, 1.0),
+                thickness: 1.0,
+            });
+            if local_shooter {
+                self.recoil = 1.0;
+                self.muzzle = 1.0;
+                self.spread_kick = (self.spread_kick + 0.06).min(1.0);
+            }
         }
     }
 
