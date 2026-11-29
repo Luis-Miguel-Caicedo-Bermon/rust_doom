@@ -24,11 +24,11 @@ jobs:
 
       - name: Verificar APK generado
         run: |
-          find target -name "*.apk" -ls
+          ls -lh target/android-artifacts/release/apk/rust_doom.apk
 
       - name: Subir APK como artefacto descargable
         uses: actions/upload-artifact@v4
         with:
           name: rust-doom-android-apk
-          path: target/android-artifacts/**/*.apk
+          path: target/android-artifacts/release/apk/rust_doom.apk
           if-no-files-found: error
