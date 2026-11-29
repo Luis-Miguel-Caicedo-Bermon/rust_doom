@@ -9,21 +9,22 @@ serde = { version = "1", features = ["derive"] }
 bincode = "1"
 
 [package.metadata.android]
-package = "com.rustdoom.neonvertical"
-apk_name = "rust_doom"
+package_name = "com.rustdoom.neonvertical"
 label = "Rust Doom LAN"
 fullscreen = true
-orientation = "landscape"
 build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
 
-[[package.metadata.android.uses_permission]]
+[package.metadata.android.activity_attributes]
+"android:screenOrientation" = "landscape"
+
+[[package.metadata.android.permission]]
 name = "android.permission.INTERNET"
 
-[[package.metadata.android.uses_permission]]
+[[package.metadata.android.permission]]
 name = "android.permission.ACCESS_NETWORK_STATE"
 
-[[package.metadata.android.uses_permission]]
+[[package.metadata.android.permission]]
 name = "android.permission.ACCESS_WIFI_STATE"
 
-[[package.metadata.android.uses_permission]]
+[[package.metadata.android.permission]]
 name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"
