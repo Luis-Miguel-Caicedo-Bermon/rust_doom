@@ -20,7 +20,7 @@ jobs:
             -v "${{ github.workspace }}:/root/src" \
             -w /root/src \
             notfl3/cargo-apk \
-            bash -c "rustup update stable && rustup target add aarch64-linux-android armv7-linux-androideabi && cargo quad-apk build --release"
+            bash -c "rm -f Cargo.lock && rustup update stable && rustup target add aarch64-linux-android armv7-linux-androideabi && cargo quad-apk build --release"
 
       - name: Verificar APK generado
         run: |
